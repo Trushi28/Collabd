@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: collabd
+
+collabd:
+  snapshot:
+    root-dir: collabd-data
+  redis:
+    enabled: false
