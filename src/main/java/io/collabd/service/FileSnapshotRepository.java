@@ -1,6 +1,8 @@
 package io.collabd.service;
 
 import io.collabd.crdt.DocumentSnapshot;
+import io.collabd.crdt.SnapshotCharacter;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -16,6 +18,7 @@ import java.util.concurrent.Executors;
 public final class FileSnapshotRepository implements SnapshotRepository, AutoCloseable {
     private final Path rootDirectory;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public FileSnapshotRepository(Path rootDirectory) {
         this.rootDirectory = rootDirectory;
@@ -33,7 +36,8 @@ public final class FileSnapshotRepository implements SnapshotRepository, AutoClo
                         Integer.toString(snapshot.visibleCharacterCount()),
                         Integer.toString(snapshot.totalCharacterCount()),
                         Long.toString(snapshot.lastModified()),
-                        encodedText
+                        encodedText,
+                        objectMapper.writeValueAsString(snapshot.characters())
                 );
                 Files.write(snapshotPath(snapshot.documentId()), lines, StandardCharsets.UTF_8);
             } catch (IOException e) {
@@ -52,13 +56,20 @@ public final class FileSnapshotRepository implements SnapshotRepository, AutoClo
             try {
                 List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
                 String text = new String(Base64.getDecoder().decode(lines.get(5)), StandardCharsets.UTF_8);
+                List<SnapshotCharacter> characters = lines.size() > 6
+                        ? objectMapper.readValue(
+                                lines.get(6),
+                                objectMapper.getTypeFactory().constructCollectionType(List.class, SnapshotCharacter.class)
+                        )
+                        : List.of();
                 return Optional.of(new DocumentSnapshot(
                         lines.get(0),
                         text,
                         Long.parseLong(lines.get(1)),
                         Integer.parseInt(lines.get(2)),
                         Integer.parseInt(lines.get(3)),
-                        Long.parseLong(lines.get(4))
+                        Long.parseLong(lines.get(4)),
+                        characters
                 ));
             } catch (IOException e) {
                 throw new IllegalStateException("Failed to load snapshot", e);

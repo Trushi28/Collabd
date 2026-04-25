@@ -30,6 +30,15 @@ public final class CrdtDocument {
         document.version = snapshot.version();
         document.lastModified = snapshot.lastModified();
 
+        if (!snapshot.characters().isEmpty()) {
+            for (SnapshotCharacter character : snapshot.characters()) {
+                Node node = new Node(character.id(), character.leftId(), character.value());
+                node.deleted = character.deleted();
+                document.attachNode(node);
+            }
+            return document;
+        }
+
         CharacterId left = CharacterId.ROOT;
         long sequence = 1;
         for (char value : snapshot.text().toCharArray()) {
@@ -60,9 +69,11 @@ public final class CrdtDocument {
 
     public synchronized DocumentSnapshot snapshot() {
         StringBuilder text = new StringBuilder();
+        List<SnapshotCharacter> snapshotCharacters = new ArrayList<>();
         appendVisible(CharacterId.ROOT, text);
+        appendSnapshotCharacters(CharacterId.ROOT, snapshotCharacters);
         int total = Math.max(nodes.size() - 1, 0);
-        return new DocumentSnapshot(documentId, text.toString(), version, text.length(), total, lastModified);
+        return new DocumentSnapshot(documentId, text.toString(), version, text.length(), total, lastModified, snapshotCharacters);
     }
 
     private void applyInsert(InsertOperation operation) {
@@ -117,6 +128,16 @@ public final class CrdtDocument {
                     text.append(node.value);
                 }
                 appendVisible(childId, text);
+            }
+        }
+    }
+
+    private void appendSnapshotCharacters(CharacterId parentId, List<SnapshotCharacter> charactersOut) {
+        for (CharacterId childId : children.getOrDefault(parentId, new TreeSet<>())) {
+            Node node = nodes.get(childId);
+            if (node != null) {
+                charactersOut.add(new SnapshotCharacter(node.id, node.leftId, node.value, node.deleted));
+                appendSnapshotCharacters(childId, charactersOut);
             }
         }
     }

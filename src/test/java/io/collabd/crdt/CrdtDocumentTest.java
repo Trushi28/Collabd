@@ -31,4 +31,36 @@ class CrdtDocumentTest {
         assertEquals("H!", firstReplica.snapshot().text());
         assertEquals(firstReplica.snapshot().text(), secondReplica.snapshot().text());
     }
+
+    @Test
+    void preservesCharacterIdsAcrossSnapshotRoundTrips() {
+        ReplicaClock alice = new ReplicaClock("alice");
+        ReplicaClock bob = new ReplicaClock("bob");
+        ReplicaClock charlie = new ReplicaClock("charlie");
+
+        InsertOperation h = alice.insert("doc-1", CharacterId.ROOT, 'H');
+        InsertOperation i = alice.insert("doc-1", h.characterId(), 'i');
+
+        CrdtDocument original = new CrdtDocument("doc-1");
+        original.apply(h);
+        original.apply(i);
+
+        DocumentSnapshot snapshot = original.snapshot();
+        CrdtDocument restoredA = CrdtDocument.fromSnapshot(snapshot);
+        CrdtDocument restoredB = CrdtDocument.fromSnapshot(snapshot);
+
+        assertEquals(snapshot.characters(), restoredA.snapshot().characters());
+        assertEquals(snapshot.characters(), restoredB.snapshot().characters());
+
+        InsertOperation bang = bob.insert("doc-1", h.characterId(), '!');
+        InsertOperation question = charlie.insert("doc-1", h.characterId(), '?');
+
+        restoredA.apply(bang);
+        restoredA.apply(question);
+
+        restoredB.apply(question);
+        restoredB.apply(bang);
+
+        assertEquals(restoredA.snapshot().text(), restoredB.snapshot().text());
+    }
 }
